@@ -505,6 +505,15 @@ def load_model_state_dict_by_file(
         checkpoint_batches(), desc="Processing files"
     ):
         tqdm.write(f"Processing: {label}")
+        if model_type == "gemma4_unified":
+            unexpected = set(model_param).difference(model_key_set)
+            repeated = set(model_param).intersection(already_loaded_keys)
+            if unexpected or repeated:
+                raise ValueError(
+                    f"Invalid Gemma4Unified checkpoint {label}: "
+                    f"unexpected={sorted(unexpected)}, duplicate={sorted(repeated)}"
+                )
+
         embedding_key = (
             "model.embed_tokens.weight"
             if is_bin and not is_qwen35

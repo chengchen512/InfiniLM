@@ -578,6 +578,7 @@ void RankWorker::thread_loop() {
         }
         cv_.notify_all();
 
+        const auto suppressed_tokens = model_config_->get_or<std::vector<int64_t>>("infinilm_suppress_tokens", {});
         // Main loop: wait for jobs or exit
         while (true) {
             Command local_cmd = Command::INIT;
@@ -985,6 +986,7 @@ void RankWorker::thread_loop() {
                                 const size_t n_out = sample_all_positions ? static_cast<size_t>(input_offsets[n_req]) : n_req;
                                 auto output_ids{infinilm::runtime::Tensor::empty(*runtime_, {n_out}, infinilm::runtime::DataType::kInt64)};
 
+                                const auto sampling_scores = suppress_generation_tokens(*runtime_, logits, suppressed_tokens);
                                 const bool parameter_greedy = local_args.sampling_rows.has_value()
                                                                 ? std::all_of(local_args.sampling_rows->begin(),
                                                                               local_args.sampling_rows->end(),
@@ -997,7 +999,7 @@ void RankWorker::thread_loop() {
                                 const bool batch_greedy = parameter_greedy
                                                        && n_out > 0
                                                        && logits_positions == n_out
-                                                       && logits->is_contiguous()
+                                                       && sampling_scores->is_contiguous()
                                                        && (sample_all_positions || logits_are_last_token_only);
                                 if (batch_greedy) {
                                     float random_val = 0.0f;
@@ -1009,7 +1011,7 @@ void RankWorker::thread_loop() {
                                     sample_request_token(
                                         *runtime_,
                                         output_ids,
-                                        logits->view({logits_positions, vocab_size}),
+                                        sampling_scores->view({logits_positions, vocab_size}),
                                         random_val,
                                         1.0f,
                                         1,
@@ -1020,7 +1022,7 @@ void RankWorker::thread_loop() {
                                         if (!sample_all_positions && !logits_are_last_token_only) {
                                             score_idx = static_cast<size_t>(input_offsets[i + 1] - 1);
                                         }
-                                        auto score{logits->view({logits_positions, vocab_size})->narrow({{0, score_idx, 1}})->view({vocab_size})};
+                                        auto score{sampling_scores->view({logits_positions, vocab_size})->narrow({{0, score_idx, 1}})->view({vocab_size})};
                                         auto out{output_ids->narrow({{0, i, 1}})->view({})};
                                         float random_val = local_args.random_values.has_value()
                                                              ? local_args.random_values.value()[i]

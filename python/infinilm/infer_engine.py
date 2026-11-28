@@ -229,9 +229,15 @@ class InferEngine(_infinilm.InferEngine):
         moe_ep_backend="disabled",
         moe_ep_size=1,
         pre_transpose=False,
+        retain_static_prefix=True,
     ):
         self.hf_config = read_hf_config(model_path)
         self.hf_generation_config = read_hf_generation_config(model_path)
+        if self.hf_config["model_type"] == "gemma4_unified":
+            self.hf_config["infinilm_retain_static_prefix"] = bool(retain_static_prefix)
+            self.hf_config["infinilm_suppress_tokens"] = (
+                self.hf_generation_config.get("suppress_tokens") or []
+            )
         self.position_id_axes = _infer_position_id_axes(self.hf_config)
         self.hf_config["position_id_axes"] = self.position_id_axes
         text_config = self.hf_config.get("text_config")

@@ -134,6 +134,21 @@ target("_infinilm")
 
     add_deps("infinilm_runtime")
 
+    -- Optional MetaX eager tensor kernels for the Gemma4Unified text decoder.
+    local metax_torch = os.getenv("INFINILM_METAX_TORCH")
+    if metax_torch then
+        local maca = os.getenv("MACA_PATH") or "/opt/maca"
+        add_files("csrc/models/gemma4_unified/gemma4_unified.cxx", {
+            includedirs = {metax_torch .. "/include", maca .. "/tools/cu-bridge/include", maca .. "/include/mcr"},
+            defines = {"USE_MACA"}
+        })
+        -- Keep the vendor CUDA dispatch registrations even with --as-needed.
+        add_shflags("-Wl,--no-as-needed,-ltorch_cuda,--as-needed", {force = true})
+        add_linkdirs(metax_torch .. "/lib")
+        add_links("torch_cpu", "torch_cuda", "c10_cuda", "c10")
+    end
+
+
     if is_plat("linux") then
         add_rpathdirs("$ORIGIN/infinilm/_lib")
     elseif is_plat("macosx") then

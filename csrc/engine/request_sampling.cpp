@@ -8,11 +8,33 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
 
 namespace infinilm::engine {
+
+infinilm::runtime::Tensor suppress_generation_tokens(
+    infinilm::runtime::Runtime &runtime, const infinilm::runtime::Tensor &logits,
+    const std::vector<int64_t> &tokens) {
+    if (tokens.empty()) {
+        return logits;
+    }
+    auto scores = infinilm::runtime::Tensor::empty(runtime, logits->shape(), logits->dtype());
+    scores->copy_from(runtime, logits);
+    const size_t axis = scores->ndim() - 1;
+    for (auto token : tokens) {
+        if (token < 0 || static_cast<size_t>(token) >= scores->size(axis)) {
+            throw std::invalid_argument("generation suppress_tokens ID exceeds vocabulary");
+        }
+        auto column = scores->narrow({{axis, static_cast<size_t>(token), 1}});
+        infinilm::execution::submit<infini::ops::Fill>(
+            runtime, infini::ops::Fill::DefaultConfig(runtime.device().type()),
+            column, -std::numeric_limits<double>::infinity(), column);
+    }
+    return scores;
+}
 
 // Request composition for the rank worker. RNG is supplied
 // by the caller after forward; sampling remains outside graph recording.
